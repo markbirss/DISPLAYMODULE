@@ -36,7 +36,7 @@ git checkout v25.12.7
 
 ## Step 2: Add the Device Tree Overlay (`.dtso`)
 
-Create `target/linux/mediatek/dts/mt7981b-openwrt-one-mikrobus-spidev.dtso`:
+Create `nano target/linux/mediatek/dts/mt7981b-openwrt-one-mikrobus-spidev.dtso`:
 
 ```dts
 // SPDX-License-Identifier: GPL-2.0-or-later OR MIT
@@ -70,7 +70,7 @@ Create `target/linux/mediatek/dts/mt7981b-openwrt-one-mikrobus-spidev.dtso`:
 
 ## Step 3: Create the `vfb-simple` Virtual Framebuffer Kernel Package
 
-Create `package/kernel/vfb-simple/Makefile`:
+Create `nano package/kernel/vfb-simple/Makefile`:
 
 ```makefile
 include \$(TOPDIR)/rules.mk
@@ -101,13 +101,13 @@ endef
 (eval (call KernelPackage,vfb-simple))
 ```
 
-Create `package/kernel/vfb-simple/src/Makefile`:
+Create `nano package/kernel/vfb-simple/src/Makefile`:
 
 ```makefile
 obj-m += vfb_simple.o
 ```
 
-Create `package/kernel/vfb-simple/src/vfb_simple.c`:
+Create `nano package/kernel/vfb-simple/src/vfb_simple.c`:
 
 ```c
 #include <linux/module.h>
@@ -241,7 +241,7 @@ MODULE_LICENSE("GPL");
 
 ## Step 4: Create the `spi2hdmi-bridge` Userspace Package & Service
 
-Create `package/utils/spi2hdmi-bridge/Makefile`:
+Create `nano package/utils/spi2hdmi-bridge/Makefile`:
 
 ```makefile
 include \$(TOPDIR)/rules.mk
@@ -277,7 +277,7 @@ endef
 (eval (call BuildPackage,spi2hdmi-bridge))
 ```
 
-Create `package/utils/spi2hdmi-bridge/src/spi2hdmi_bridge.c`:
+Create `nano package/utils/spi2hdmi-bridge/src/spi2hdmi_bridge.c`:
 
 ```c
 #include <fcntl.h>
