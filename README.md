@@ -123,7 +123,7 @@ cat << 'EOF' > package/kernel/vfb-simple/src/vfb_simple.c
 
 static struct fb_info *info;
 static void *vmem;
-static u32 pseudo_palette;
+static u32 pseudo_palette[16];
 
 static struct fb_var_screeninfo vfb_var = {
 	.xres = VFB_WIDTH,
