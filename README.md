@@ -278,6 +278,10 @@ endef
 
 $(eval $(call BuildPackage,spi2hdmi-bridge))
 EOF
+
+```
+
+```
 sed -i 's/^    /\t/' package/utils/spi2hdmi-bridge/Makefile
 
 cat << 'EOF' > package/utils/spi2hdmi-bridge/src/spi2hdmi_bridge.c
