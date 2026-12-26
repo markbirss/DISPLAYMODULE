@@ -85,6 +85,9 @@ EOF
 
 2. Register `mt7981b-openwrt-one-mikrobus-spidev` under `define Device/openwrt_one` in `target/linux/mediatek/image/filogic.mk` so it is packaged into the FIT image:
 
+<img width="988" height="645" alt="image" src="https://github.com/user-attachments/assets/57e732c4-97ba-44cb-85dc-e01d592a630b" />
+
+
 ```makefile
 DEVICE_DTS_OVERLAY := \
     mt7981b-openwrt-one-mikrobus-spidev
