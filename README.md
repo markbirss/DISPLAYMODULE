@@ -1,7 +1,6 @@
 # DISPLAYMODULE
 DIY HDMI output for OpenWRT One on mikroBUS socket using spi2hdmi module
 
-
 # DISPLAYMODULE — OpenWrt One SPI2HDMI Display Bridge (`640×480` RGB565)
 
 Run a **Sipeed SPI2HDMI** (Gowin FPGA MIPI-DBI to HDMI bridge) on the **OpenWrt One** (`MediaTek MT7981B` / Filogic 820) via its mikroBUS header at **640×480 @ 16-bit RGB565**.
@@ -27,7 +26,7 @@ Run a **Sipeed SPI2HDMI** (Gowin FPGA MIPI-DBI to HDMI bridge) on the **OpenWrt 
 ## Step 1: Clone OpenWrt & Install Feeds
 
 ```bash
-git clone https://github.com/openwrt/openwrt.git
+git clone https://github.com
 cd openwrt
 git checkout v25.12.7
 
@@ -427,7 +426,6 @@ int main(int argc, char **argv)
 }
 EOF
 
-
 cat << 'EOF' > package/utils/spi2hdmi-bridge/files/spi2hdmi.init
 #!/bin/sh /etc/rc.common
 
@@ -477,8 +475,8 @@ make defconfig
 3. Download sources and build the image:
 
 ```bash
-make download -j$(nproc)
-make -j$(nproc) V=s
+make download -j\$(nproc)
+make -j\$(nproc) V=s
 ```
 
 ## Step 6: Deploy, Enable Device Tree Overlay & Test on OpenWrt One
@@ -525,3 +523,4 @@ dd if=/dev/zero bs=614400 count=1 > /dev/fb0
 | **`GPIO_GET_LINEHANDLE_IOCTL` fails (`Device or resource busy`)** | `GPIO 10` is claimed by another DT node (`dc-gpios` or `interrupts`) | Remove any `dc-gpios` / `GPIO 10` reference from your `.dtso` so `/dev/gpiochip0` owns line `10` |
 | **`package/install` fails with vermagic mismatch** | Stale `.ipk` files in `bin/` from an earlier kernel config | Run `rm -rf bin/ && make target/linux/install V=s && make package/index V=s && make -j$(nproc)` |
 | **Red and Blue colors appear swapped** | Endianness mismatch between RGB565 host memory and SPI2HDMI | Keep `__builtin_bswap16()` enabled in `spi2hdmi_bridge.c` |
+
