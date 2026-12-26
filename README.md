@@ -800,6 +800,9 @@ dd if=/dev/zero bs=614400 count=1 | tr '\000' '\377' > /dev/fb0
 
 # Clear back to solid black
 dd if=/dev/zero bs=614400 count=1 > /dev/fb0
+
+# Run HTOP
+apk update; apk add htop; TERM=linux htop < /dev/tty1 > /dev/tty1 2>&1 &
 ```
 
 ## Troubleshooting
