@@ -126,32 +126,76 @@ cat << 'EOF' > package/kernel/vfb-simple/src/vfb_simple.c
 #define VFB_WIDTH  640
 #define VFB_HEIGHT 480
 #define VFB_BPP    16
-#define VFB_SIZE   PAGE_ALIGN(VFB_WIDTH * VFB_HEIGHT * (VFB_BPP / 8))
+#define VFB_STRIDE (VFB_WIDTH * 2)
+#define VFB_SIZE   PAGE_ALIGN(VFB_WIDTH * VFB_HEIGHT * 2)
 
 static struct fb_info *info;
 static void *vmem;
 static u32 pseudo_palette[16];
 
-static struct fb_var_screeninfo vfb_var = {
-	.xres = VFB_WIDTH,
-	.yres = VFB_HEIGHT,
-	.xres_virtual = VFB_WIDTH,
-	.yres_virtual = VFB_HEIGHT,
-	.bits_per_pixel = VFB_BPP,
-	.red   = { .offset = 11, .length = 5 },
-	.green = { .offset = 5,  .length = 6 },
-	.blue  = { .offset = 0,  .length = 5 },
-	.activate = FB_ACTIVATE_NOW,
-};
+static void vfb_fillrect(struct fb_info *p, const struct fb_fillrect *rect)
+{
+	u32 fg;
+	u16 *dst;
+	int y, x;
 
-static struct fb_fix_screeninfo vfb_fix = {
-	.id = "displaymodule_fb",
-	.type = FB_TYPE_PACKED_PIXELS,
-	.visual = FB_VISUAL_TRUECOLOR,
-	.line_length = VFB_WIDTH * (VFB_BPP / 8),
-	.smem_len = VFB_SIZE,
-	.accel = FB_ACCEL_NONE,
-};
+	if (rect->rop != ROP_COPY)
+		return;
+
+	fg = (p->fix.visual == FB_VISUAL_TRUECOLOR) ?
+		((u32 *)p->pseudo_palette)[rect->color] : rect->color;
+
+	for (y = rect->dy; y < rect->dy + rect->height && y < VFB_HEIGHT; y++) {
+		dst = (u16 *)((u8 *)vmem + y * VFB_STRIDE) + rect->dx;
+		for (x = 0; x < rect->width && (rect->dx + x) < VFB_WIDTH; x++)
+			dst[x] = (u16)fg;
+	}
+}
+
+static void vfb_copyarea(struct fb_info *p, const struct fb_copyarea *area)
+{
+	int y;
+	size_t bytes = area->width * 2;
+
+	if (area->dy <= area->sy) {
+		for (y = 0; y < area->height; y++) {
+			memmove((u8 *)vmem + (area->dy + y) * VFB_STRIDE + area->dx * 2,
+				(u8 *)vmem + (area->sy + y) * VFB_STRIDE + area->sx * 2,
+				bytes);
+		}
+	} else {
+		for (y = area->height - 1; y >= 0; y--) {
+			memmove((u8 *)vmem + (area->dy + y) * VFB_STRIDE + area->dx * 2,
+				(u8 *)vmem + (area->sy + y) * VFB_STRIDE + area->sx * 2,
+				bytes);
+		}
+	}
+}
+
+static void vfb_imageblit(struct fb_info *p, const struct fb_image *image)
+{
+	u32 fg, bg;
+	const u8 *src = image->data;
+	int y, x, pitch;
+
+	if (image->depth != 1)
+		return;
+
+	fg = (p->fix.visual == FB_VISUAL_TRUECOLOR) ?
+		((u32 *)p->pseudo_palette)[image->fg_color] : image->fg_color;
+	bg = (p->fix.visual == FB_VISUAL_TRUECOLOR) ?
+		((u32 *)p->pseudo_palette)[image->bg_color] : image->bg_color;
+
+	pitch = (image->width + 7) / 8;
+	for (y = 0; y < image->height && (image->dy + y) < VFB_HEIGHT; y++) {
+		u16 *dst = (u16 *)((u8 *)vmem + (image->dy + y) * VFB_STRIDE) + image->dx;
+		const u8 *row = src + y * pitch;
+		for (x = 0; x < image->width && (image->dx + x) < VFB_WIDTH; x++) {
+			u8 bit = (row[x >> 3] >> (7 - (x & 7))) & 1;
+			dst[x] = bit ? (u16)fg : (u16)bg;
+		}
+	}
+}
 
 static ssize_t vfb_read(struct fb_info *fb, char __user *buf,
 			size_t count, loff_t *ppos)
@@ -196,11 +240,35 @@ static int vfb_mmap(struct fb_info *fb, struct vm_area_struct *vma)
 	return remap_vmalloc_range(vma, (void *)fb->screen_base, vma->vm_pgoff);
 }
 
+static struct fb_var_screeninfo vfb_var = {
+	.xres = VFB_WIDTH,
+	.yres = VFB_HEIGHT,
+	.xres_virtual = VFB_WIDTH,
+	.yres_virtual = VFB_HEIGHT,
+	.bits_per_pixel = VFB_BPP,
+	.red   = { .offset = 11, .length = 5 },
+	.green = { .offset = 5,  .length = 6 },
+	.blue  = { .offset = 0,  .length = 5 },
+	.activate = FB_ACTIVATE_NOW,
+};
+
+static struct fb_fix_screeninfo vfb_fix = {
+	.id = "displaystick_fb",
+	.type = FB_TYPE_PACKED_PIXELS,
+	.visual = FB_VISUAL_TRUECOLOR,
+	.line_length = VFB_STRIDE,
+	.smem_len = VFB_SIZE,
+	.accel = FB_ACCEL_NONE,
+};
+
 static const struct fb_ops vfb_ops = {
 	.owner        = THIS_MODULE,
 	.fb_read      = vfb_read,
 	.fb_write     = vfb_write,
 	.fb_setcolreg = vfb_setcolreg,
+	.fb_fillrect  = vfb_fillrect,
+	.fb_copyarea  = vfb_copyarea,
+	.fb_imageblit = vfb_imageblit,
 	.fb_mmap      = vfb_mmap,
 };
 
@@ -229,7 +297,7 @@ static int __init vfb_init(void)
 		return -EINVAL;
 	}
 
-	pr_info("DISPLAYMODULE: registered /dev/fb%d (%dx%d RGB565)\n",
+	pr_info("SPI2HDMI: registered /dev/fb%d (%dx%d RGB565)\n",
 		info->node, VFB_WIDTH, VFB_HEIGHT);
 	return 0;
 }
