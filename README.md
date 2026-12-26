@@ -26,7 +26,7 @@ Run a **Sipeed SPI2HDMI** (Gowin FPGA MIPI-DBI to HDMI bridge) on the **OpenWrt 
 ## Step 1: Clone OpenWrt & Install Feeds
 
 ```bash
-git clone https://github.com/openwrt/openwrt.git
+git clone https://github.com
 cd openwrt
 git checkout v25.12.7
 
@@ -36,9 +36,10 @@ git checkout v25.12.7
 
 ## Step 2: Add the Device Tree Overlay (`.dtso`)
 
-Create `nano target/linux/mediatek/dts/mt7981b-openwrt-one-mikrobus-spidev.dtso`:
+```bash
+mkdir -p target/linux/mediatek/dts
 
-```dts
+cat << 'EOF' > target/linux/mediatek/dts/mt7981b-openwrt-one-mikrobus-spidev.dtso
 // SPDX-License-Identifier: GPL-2.0-or-later OR MIT
 /*
  * Copyright (C) 2026
@@ -66,13 +67,15 @@ Create `nano target/linux/mediatek/dts/mt7981b-openwrt-one-mikrobus-spidev.dtso`
                 };
         };
 };
+EOF
 ```
 
 ## Step 3: Create the `vfb-simple` Virtual Framebuffer Kernel Package
 
-Create `nano package/kernel/vfb-simple/Makefile`:
+```bash
+mkdir -p package/kernel/vfb-simple/src
 
-```makefile
+cat << 'EOF' > package/kernel/vfb-simple/Makefile
 include \$(TOPDIR)/rules.mk
 include \$(INCLUDE_DIR)/kernel.mk
 
@@ -99,17 +102,13 @@ define Build/Compile
 endef
 
 (eval (call KernelPackage,vfb-simple))
-```
+EOF
 
-Create `nano package/kernel/vfb-simple/src/Makefile`:
-
-```makefile
+cat << 'EOF' > package/kernel/vfb-simple/src/Makefile
 obj-m += vfb_simple.o
-```
+EOF
 
-Create `nano package/kernel/vfb-simple/src/vfb_simple.c`:
-
-```c
+cat << 'EOF' > package/kernel/vfb-simple/src/vfb_simple.c
 #include <linux/module.h>
 #include <linux/fb.h>
 #include <linux/vmalloc.h>
@@ -237,13 +236,15 @@ static void __exit vfb_exit(void)
 module_init(vfb_init);
 module_exit(vfb_exit);
 MODULE_LICENSE("GPL");
+EOF
 ```
 
 ## Step 4: Create the `spi2hdmi-bridge` Userspace Package & Service
 
-Create `nano package/utils/spi2hdmi-bridge/Makefile`:
+```bash
+mkdir -p package/utils/spi2hdmi-bridge/src package/utils/spi2hdmi-bridge/files
 
-```makefile
+cat << 'EOF' > package/utils/spi2hdmi-bridge/Makefile
 include \$(TOPDIR)/rules.mk
 
 PKG_NAME:=spi2hdmi-bridge
@@ -275,11 +276,9 @@ define Package/spi2hdmi-bridge/install
 endef
 
 (eval (call BuildPackage,spi2hdmi-bridge))
-```
+EOF
 
-Create `nano package/utils/spi2hdmi-bridge/src/spi2hdmi_bridge.c`:
-
-```c
+cat << 'EOF' > package/utils/spi2hdmi-bridge/src/spi2hdmi_bridge.c
 #include <fcntl.h>
 #include <linux/gpio.h>
 #include <linux/spi/spidev.h>
@@ -414,11 +413,9 @@ int main(int argc, char **argv)
 	}
 	return 0;
 }
-```
+EOF
 
-Create `package/utils/spi2hdmi-bridge/files/spi2hdmi.init` (`chmod +x`):
-
-```sh
+cat << 'EOF' > package/utils/spi2hdmi-bridge/files/spi2hdmi.init
 #!/bin/sh /etc/rc.common
 
 START=95
@@ -430,6 +427,8 @@ start_service() {
 	procd_set_param respawn
 	procd_close_instance
 }
+EOF
+chmod +x package/utils/spi2hdmi-bridge/files/spi2hdmi.init
 ```
 
 ## Step 5: Configure Target & Build Image
@@ -483,3 +482,4 @@ dd if=/dev/zero bs=614400 count=1 > /dev/fb0
 | **`GPIO_GET_LINEHANDLE_IOCTL` fails (`Device or resource busy`)** | `GPIO 10` is claimed by another DT node (`dc-gpios` or `interrupts`) | Remove any `dc-gpios` / `GPIO 10` reference from your `.dtso` so `/dev/gpiochip0` owns line `10` |
 | **`package/install` fails with vermagic mismatch** | Stale `.ipk` files in `bin/` from an earlier kernel config | Run `rm -rf bin/ && make target/linux/install V=s && make package/index V=s && make -j$(nproc)` |
 | **Red and Blue colors appear swapped** | Endianness mismatch between RGB565 host memory and SPI2HDMI | Keep `__builtin_bswap16()` enabled in `spi2hdmi_bridge.c` |
+
