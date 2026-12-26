@@ -290,139 +290,284 @@ EOF
 sed -i 's/^    /\t/' package/utils/spi2hdmi-bridge/Makefile
 
 cat << 'EOF' > package/utils/spi2hdmi-bridge/src/spi2hdmi_bridge.c
+#define _GNU_SOURCE
+#include <errno.h>
 #include <fcntl.h>
+#include <linux/fb.h>
 #include <linux/gpio.h>
 #include <linux/spi/spidev.h>
+#include <signal.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/mman.h>
+#include <time.h>
 #include <unistd.h>
 
-#define W 640
-#define H 480
-#define BAND_LINES 16 /* 16 * 1280 = 20,480 bytes (< 32KB MT7981 DMA & spidev bufsiz) */
-#define DC_GPIO_LINE 10
-#define SPI_SPEED 30000000
+#define SPI_DEV         "/dev/spidev2.0"
+#define SPI_SPEED_HZ    30000000U
+#define SPI_CHUNK_SIZE  4096U
 
-static int spi_fd, dc_line_fd;
+#define GPIO_CHIP       "/dev/gpiochip0"
+#define DC_OFFSET       10  /* mikroBUS INT = GPIO 10 */
 
-static void dc_set(uint8_t val)
-{
-	struct gpiohandle_data data = { .values = { val } };
-	ioctl(dc_line_fd, GPIOHANDLE_SET_LINE_VALUES_IOCTL, &data);
+#define WIDTH           640
+#define HEIGHT          480
+#define TARGET_FPS      30
+
+static volatile sig_atomic_t running = 1;
+
+static void handle_sig(int sig) {
+    (void)sig;
+    running = 0;
 }
 
-static void spi_write_buf(const uint8_t *buf, size_t len)
-{
-	struct spi_ioc_transfer tr = {
-		.tx_buf = (unsigned long)buf,
-		.len = len,
-		.speed_hz = SPI_SPEED,
-		.bits_per_word = 8,
-	};
-	ioctl(spi_fd, SPI_IOC_MESSAGE(1), &tr);
+static void msleep(unsigned int ms) {
+    struct timespec ts = {
+        .tv_sec = ms / 1000,
+        .tv_nsec = (ms % 1000) * 1000000L
+    };
+    nanosleep(&ts, NULL);
 }
 
-static void send_cmd(uint8_t cmd, const uint8_t *data, size_t len)
-{
-	dc_set(0);
-	spi_write_buf(&cmd, 1);
-	if (len > 0) {
-		dc_set(1);
-		spi_write_buf(data, len);
-	}
+static int gpio_set(int line_fd, int val) {
+    struct gpio_v2_line_values vals = {
+        .bits = val ? 1 : 0,
+        .mask = 1
+    };
+    return ioctl(line_fd, GPIO_V2_LINE_SET_VALUES_IOCTL, &vals);
 }
 
-int main(int argc, char **argv)
-{
-	const char *spi_dev = (argc > 1) ? argv[1] : "/dev/spidev2.0";
-	const char *fb_dev  = (argc > 2) ? argv[2] : "/dev/fb0";
+static int spi_write_bytes(int spi_fd, const uint8_t *buf, size_t len) {
+    size_t offset = 0;
+    while (offset < len) {
+        size_t chunk = len - offset;
+        if (chunk > SPI_CHUNK_SIZE) chunk = SPI_CHUNK_SIZE;
 
-	int chip_fd = open("/dev/gpiochip0", O_RDWR);
-	if (chip_fd < 0) {
-		perror("open /dev/gpiochip0");
-		return 1;
-	}
+        struct spi_ioc_transfer tr = {
+            .tx_buf = (uintptr_t)(buf + offset),
+            .rx_buf = 0,
+            .len = (uint32_t)chunk,
+            .speed_hz = SPI_SPEED_HZ,
+            .bits_per_word = 8,
+        };
+        if (ioctl(spi_fd, SPI_IOC_MESSAGE(1), &tr) < 0) {
+            perror("SPI_IOC_MESSAGE");
+            return -1;
+        }
+        offset += chunk;
+    }
+    return 0;
+}
 
-	struct gpiohandle_request req;
-	memset(&req, 0, sizeof(req));
-	req.lineoffsets[0] = DC_GPIO_LINE;
-	req.flags = GPIOHANDLE_REQUEST_OUTPUT;
-	req.lines = 1;
-	strcpy(req.consumer_label, "spi2hdmi-dc");
+static int send_cmd(int spi_fd, int dc_fd, uint8_t cmd) {
+    gpio_set(dc_fd, 0);
+    return spi_write_bytes(spi_fd, &cmd, 1);
+}
 
-	if (ioctl(chip_fd, GPIO_GET_LINEHANDLE_IOCTL, &req) < 0) {
-		perror("GPIO_GET_LINEHANDLE_IOCTL");
-		return 1;
-	}
-	dc_line_fd = req.fd;
-	close(chip_fd);
+static int send_data(int spi_fd, int dc_fd, const uint8_t *data, size_t len) {
+    gpio_set(dc_fd, 1);
+    return spi_write_bytes(spi_fd, data, len);
+}
 
-	spi_fd = open(spi_dev, O_RDWR);
-	if (spi_fd < 0) {
-		perror("open spidev");
-		return 1;
-	}
+static int spi2hdmi_init(int spi_fd, int dc_fd) {
+    if (send_cmd(spi_fd, dc_fd, 0x01) < 0) return -1;
+    msleep(120);
+    if (send_cmd(spi_fd, dc_fd, 0x11) < 0) return -1;
+    msleep(120);
 
-	uint8_t mode = 0, bits = 8;
-	uint32_t speed = SPI_SPEED;
-	ioctl(spi_fd, SPI_IOC_WR_MODE, &mode);
-	ioctl(spi_fd, SPI_IOC_WR_BITS_PER_WORD, &bits);
-	ioctl(spi_fd, SPI_IOC_WR_MAX_SPEED_HZ, &speed);
+    uint8_t pixfmt = 0x55;
+    if (send_cmd(spi_fd, dc_fd, 0x3A) < 0) return -1;
+    if (send_data(spi_fd, dc_fd, &pixfmt, 1) < 0) return -1;
 
-	/* Init Sipeed SPI2HDMI: 1x zoom (640x480), RGB565, Display ON */
-	uint8_t zoom = 0x01, fmt = 0x55;
-	send_cmd(0x88, &zoom, 1);
-	send_cmd(0x3A, &fmt, 1);
-	send_cmd(0x29, NULL, 0);
+    uint8_t madctl = 0x00;
+    if (send_cmd(spi_fd, dc_fd, 0x36) < 0) return -1;
+    if (send_data(spi_fd, dc_fd, &madctl, 1) < 0) return -1;
 
-	int fb_fd = open(fb_dev, O_RDONLY);
-	if (fb_fd < 0) {
-		perror("open framebuffer");
-		return 1;
-	}
+    if (send_cmd(spi_fd, dc_fd, 0x29) < 0) return -1;
+    msleep(20);
 
-	size_t fb_bytes = W * H * 2;
-	uint8_t *fb = mmap(NULL, fb_bytes, PROT_READ, MAP_SHARED, fb_fd, 0);
-	uint8_t *shadow = calloc(1, fb_bytes);
-	uint8_t *band_buf = malloc(BAND_LINES * W * 2);
+    return 0;
+}
 
-	/* Force initial full-screen draw */
-	memset(shadow, 0xFF, fb_bytes);
+static int push_rect_rgb565(int spi_fd, int dc_fd,
+                            const uint16_t *fb, uint16_t x0, uint16_t y0,
+                            uint16_t x1, uint16_t y1, uint8_t *tx_buf) {
+    uint8_t caset[4] = {
+        (uint8_t)(x0 >> 8), (uint8_t)(x0 & 0xFF),
+        (uint8_t)(x1 >> 8), (uint8_t)(x1 & 0xFF)
+    };
+    uint8_t raset[4] = {
+        (uint8_t)(y0 >> 8), (uint8_t)(y0 & 0xFF),
+        (uint8_t)(y1 >> 8), (uint8_t)(y1 & 0xFF)
+    };
 
-	while (1) {
-		for (int y = 0; y < H; y += BAND_LINES) {
-			size_t offset = y * W * 2;
-			size_t chunk  = BAND_LINES * W * 2;
+    if (send_cmd(spi_fd, dc_fd, 0x2A) < 0) return -1;
+    if (send_data(spi_fd, dc_fd, caset, 4) < 0) return -1;
 
-			if (memcmp(fb + offset, shadow + offset, chunk) == 0)
-				continue;
+    if (send_cmd(spi_fd, dc_fd, 0x2B) < 0) return -1;
+    if (send_data(spi_fd, dc_fd, raset, 4) < 0) return -1;
 
-			memcpy(shadow + offset, fb + offset, chunk);
+    if (send_cmd(spi_fd, dc_fd, 0x2C) < 0) return -1;
 
-			/* Byte-swap RGB565 little-endian -> big-endian for SPI2HDMI */
-			const uint16_t *src = (const uint16_t *)(shadow + offset);
-			uint16_t *dst = (uint16_t *)band_buf;
-			for (size_t i = 0; i < (chunk / 2); i++)
-				dst[i] = __builtin_bswap16(src[i]);
+    size_t idx = 0;
+    for (uint16_t y = y0; y <= y1; y++) {
+        const uint16_t *row = fb + (size_t)y * WIDTH;
+        for (uint16_t x = x0; x <= x1; x++) {
+            uint16_t px = row[x];
+            tx_buf[idx++] = (uint8_t)(px >> 8);
+            tx_buf[idx++] = (uint8_t)(px & 0xFF);
+        }
+    }
 
-			uint8_t caset[4] = { 0, 0, (W - 1) >> 8, (W - 1) & 0xFF };
-			uint8_t raset[4] = { y >> 8, y & 0xFF, (y + BAND_LINES - 1) >> 8, (y + BAND_LINES - 1) & 0xFF };
-			uint8_t ramwr = 0x2C;
+    return send_data(spi_fd, dc_fd, tx_buf, idx);
+}
 
-			send_cmd(0x2A, caset, 4);
-			send_cmd(0x2B, raset, 4);
-			dc_set(0);
-			spi_write_buf(&ramwr, 1);
-			dc_set(1);
-			spi_write_buf(band_buf, chunk);
-		}
-		usleep(20000); /* 50 Hz poll */
-	}
-	return 0;
+int main(int argc, char **argv) {
+    const char *spi_path = (argc > 1) ? argv[1] : SPI_DEV;
+    const char *fb_path = (argc > 2) ? argv[2] : "/dev/fb0";
+    const char *chip_path = (argc > 3) ? argv[3] : GPIO_CHIP;
+
+    signal(SIGINT, handle_sig);
+    signal(SIGTERM, handle_sig);
+
+    int fb_fd = open(fb_path, O_RDWR);
+    if (fb_fd < 0) {
+        perror("open framebuffer");
+        return 1;
+    }
+
+    struct fb_var_screeninfo vinfo;
+    struct fb_fix_screeninfo finfo;
+    if (ioctl(fb_fd, FBIOGET_VSCREENINFO, &vinfo) < 0 ||
+        ioctl(fb_fd, FBIOGET_FSCREENINFO, &finfo) < 0) {
+        perror("FBIOGET_*SCREENINFO");
+        close(fb_fd);
+        return 1;
+    }
+
+    if (vinfo.xres != WIDTH || vinfo.yres != HEIGHT || vinfo.bits_per_pixel != 16) {
+        fprintf(stderr, "Error: %s is %ux%u %ubpp (expected %dx%d 16bpp)\n",
+                fb_path, vinfo.xres, vinfo.yres, vinfo.bits_per_pixel, WIDTH, HEIGHT);
+        close(fb_fd);
+        return 1;
+    }
+
+    size_t fb_bytes = (size_t)WIDTH * HEIGHT * 2;
+    uint16_t *fb_mem = mmap(NULL, finfo.smem_len, PROT_READ | PROT_WRITE, MAP_SHARED, fb_fd, 0);
+    if (fb_mem == MAP_FAILED) {
+        perror("mmap framebuffer");
+        close(fb_fd);
+        return 1;
+    }
+
+    int spi_fd = open(spi_path, O_RDWR);
+    if (spi_fd < 0) {
+        perror("open spidev");
+        munmap(fb_mem, finfo.smem_len);
+        close(fb_fd);
+        return 1;
+    }
+
+    uint8_t mode = SPI_MODE_3;
+    uint8_t bits = 8;
+    uint32_t speed = SPI_SPEED_HZ;
+    ioctl(spi_fd, SPI_IOC_WR_MODE, &mode);
+    ioctl(spi_fd, SPI_IOC_WR_BITS_PER_WORD, &bits);
+    ioctl(spi_fd, SPI_IOC_WR_MAX_SPEED_HZ, &speed);
+
+    int chip_fd = open(chip_path, O_RDWR);
+    if (chip_fd < 0) {
+        perror("open gpiochip");
+        close(spi_fd);
+        munmap(fb_mem, finfo.smem_len);
+        close(fb_fd);
+        return 1;
+    }
+
+    struct gpio_v2_line_request req;
+    memset(&req, 0, sizeof(req));
+    req.offsets[0] = DC_OFFSET;
+    req.num_lines = 1;
+    req.config.flags = GPIO_V2_LINE_FLAG_OUTPUT;
+    strcpy(req.consumer, "spi2hdmi_fb0");
+
+    if (ioctl(chip_fd, GPIO_V2_GET_LINE_IOCTL, &req) < 0) {
+        perror("GPIO_V2_GET_LINE_IOCTL");
+        close(chip_fd);
+        close(spi_fd);
+        munmap(fb_mem, finfo.smem_len);
+        close(fb_fd);
+        return 1;
+    }
+    int dc_fd = req.fd;
+    close(chip_fd);
+
+    if (spi2hdmi_init(spi_fd, dc_fd) < 0) {
+        fprintf(stderr, "Failed to initialize SPI2HDMI display\n");
+        goto cleanup;
+    }
+
+    uint16_t *shadow = malloc(fb_bytes);
+    uint8_t *tx_buf = malloc(fb_bytes);
+    if (!shadow || !tx_buf) {
+        perror("malloc");
+        free(shadow);
+        free(tx_buf);
+        goto cleanup;
+    }
+
+    memcpy(shadow, fb_mem, fb_bytes);
+    push_rect_rgb565(spi_fd, dc_fd, shadow, 0, 0, WIDTH - 1, HEIGHT - 1, tx_buf);
+
+    const unsigned int frame_ms = 1000 / TARGET_FPS;
+    while (running) {
+        uint16_t min_x = WIDTH, min_y = HEIGHT;
+        uint16_t max_x = 0, max_y = 0;
+        bool dirty = false;
+
+        for (uint16_t y = 0; y < HEIGHT; y++) {
+            const uint16_t *src_row = fb_mem + (size_t)y * WIDTH;
+            uint16_t *shd_row = shadow + (size_t)y * WIDTH;
+
+            if (memcmp(src_row, shd_row, WIDTH * 2) != 0) {
+                if (!dirty) {
+                    min_y = y;
+                    dirty = true;
+                }
+                max_y = y;
+
+                for (uint16_t x = 0; x < WIDTH; x++) {
+                    if (src_row[x] != shd_row[x]) {
+                        if (x < min_x) min_x = x;
+                        if (x > max_x) max_x = x;
+                        shd_row[x] = src_row[x];
+                    }
+                }
+            }
+        }
+
+        if (dirty) {
+            if (push_rect_rgb565(spi_fd, dc_fd, shadow, min_x, min_y, max_x, max_y, tx_buf) < 0) {
+                break;
+            }
+        }
+
+        msleep(frame_ms);
+    }
+
+    free(shadow);
+    free(tx_buf);
+
+cleanup:
+    close(dc_fd);
+    close(spi_fd);
+    munmap(fb_mem, finfo.smem_len);
+    close(fb_fd);
+    return 0;
 }
 EOF
 
