@@ -557,7 +557,9 @@ scp build_dir/target-aarch64_cortex-a53_musl/linux-mediatek_filogic/vfb-simple/v
 2. Once booted, enable the `mt7981b-openwrt-one-mikrobus-spidev` device tree overlay in U-Boot via `fw_setenv` and reboot:
 
 ```sh
-fw_setenv boot_production 'led white on ; run ubi_read_production && bootm \(loadaddr#\)bootconf#mt7981b-openwrt-one-mikrobus-spidev ; led white off'
+
+fw_setenv boot_production 'led white on ; run ubi_read_production && bootm $loadaddr#$bootconf#mt7981b-openwrt-one-mikrobus-spidev ; led white off'
+
 reboot
 ```
 
