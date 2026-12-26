@@ -94,14 +94,14 @@ endef
 
 define Build/Prepare
 	mkdir -p \$(PKG_BUILD_DIR)
-	(CP) ./src/* (PKG_BUILD_DIR)/
+	\$(CP) ./src/* \$(PKG_BUILD_DIR)/
 endef
 
 define Build/Compile
-	\((KERNEL_MAKE) M="\)(PKG_BUILD_DIR)" modules
+	\$(KERNEL_MAKE) M="\$(PKG_BUILD_DIR)" modules
 endef
 
-(eval (call KernelPackage,vfb-simple))
+\$(eval \$(call KernelPackage,vfb-simple))
 EOF
 
 cat << 'EOF' > package/kernel/vfb-simple/src/Makefile
@@ -261,21 +261,21 @@ endef
 
 define Build/Prepare
 	mkdir -p \$(PKG_BUILD_DIR)
-	(CP) ./src/* (PKG_BUILD_DIR)/
+	\$(CP) ./src/* \$(PKG_BUILD_DIR)/
 endef
 
 define Build/Compile
-	\((TARGET_CC)\)(TARGET_CFLAGS) -O2 \((PKG_BUILD_DIR)/spi2hdmi_bridge.c -o\)(PKG_BUILD_DIR)/spi2hdmi-bridge
+	\$(TARGET_CC) \$(TARGET_CFLAGS) -O2 \$(PKG_BUILD_DIR)/spi2hdmi_bridge.c -o \$(PKG_BUILD_DIR)/spi2hdmi-bridge
 endef
 
 define Package/spi2hdmi-bridge/install
 	\$(INSTALL_DIR) \$(1)/usr/sbin
-	\((INSTALL_BIN)\)(PKG_BUILD_DIR)/spi2hdmi-bridge \$(1)/usr/sbin/
+	\$(INSTALL_BIN) \$(PKG_BUILD_DIR)/spi2hdmi-bridge \$(1)/usr/sbin/
 	\$(INSTALL_DIR) \$(1)/etc/init.d
 	\$(INSTALL_BIN) ./files/spi2hdmi.init \$(1)/etc/init.d/spi2hdmi
 endef
 
-(eval (call BuildPackage,spi2hdmi-bridge))
+\$(eval \$(call BuildPackage,spi2hdmi-bridge))
 EOF
 
 cat << 'EOF' > package/utils/spi2hdmi-bridge/src/spi2hdmi_bridge.c
@@ -431,19 +431,37 @@ EOF
 chmod +x package/utils/spi2hdmi-bridge/files/spi2hdmi.init
 ```
 
-## Step 5: Configure Target & Build Image
+## Step 5: Enable Display Support, Configure Target & Build Image
 
-1. Run `make menuconfig` and select:
+1. Run `make menuconfig` and set the target profile:
    * **Target System:** `MediaTek ARM`
    * **Subtarget:** `Filogic 8x0 (MT798x)`
    * **Target Profile:** `OpenWrt One`
-   * **Kernel modules → SPI Support:** `<*> kmod-spi-dev`
-   * **Kernel modules → Video Support:** `<*> kmod-fb`, `<*> kmod-vfb-simple`
-   * **Utilities:** `<*> spi2hdmi-bridge`
-2. Download sources and build:
+   * **Global build settings:** `[*] Enable display support` (`CONFIG_DISPLAY_SUPPORT=y`)
+2. Enable `CONFIG_DISPLAY_SUPPORT=y` and refresh OpenWrt's package cache so `kmod-vfb-simple` and `spi2hdmi-bridge` are picked up:
 
 ```bash
-make menuconfig
+cat << 'EOF' >> .config
+CONFIG_DISPLAY_SUPPORT=y
+CONFIG_PACKAGE_kmod-spi-dev=y
+CONFIG_PACKAGE_kmod-fb=y
+CONFIG_PACKAGE_kmod-vfb-simple=y
+CONFIG_PACKAGE_spi2hdmi-bridge=y
+EOF
+
+rm -rf tmp/.packageinfo tmp/info
+make defconfig
+```
+
+3. Verify the symbols are active in `.config` (or confirm `<*> kmod-vfb-simple` under **Kernel modules → Video Support** in `make menuconfig`):
+
+```bash
+grep -E "CONFIG_(DISPLAY_SUPPORT|PACKAGE_kmod-vfb-simple|PACKAGE_spi2hdmi-bridge)" .config
+```
+
+4. Download sources and build the image:
+
+```bash
 make download -j\$(nproc)
 make -j\$(nproc) V=s
 ```
@@ -475,6 +493,7 @@ dd if=/dev/zero bs=614400 count=1 > /dev/fb0
 
 | Symptom | Likely Cause | Fix |
 | :--- | :--- | :--- |
+| **`kmod-vfb-simple` missing from `make menuconfig`** | `CONFIG_DISPLAY_SUPPORT` is disabled or `tmp/.packageinfo` is stale | Add `CONFIG_DISPLAY_SUPPORT=y` to `.config`, run `rm -rf tmp/.packageinfo tmp/info && make defconfig` |
 | **Monitor stays on default color bars** | `IO3` is floating instead of tied to `GND`, or `spi2hdmi-bridge` isn't running | Verify `IO3` → `GND` continuity and run `/etc/init.d/spi2hdmi restart` |
 | **Only bottom 1–2 lines update when writing `/dev/fb0`** | Single SPI transfer exceeded MT7981 32 KB DMA limit | Ensure `BAND_LINES` in `spi2hdmi_bridge.c` is `<= 16` (`20,480` bytes per transfer) |
 | **Image appears confined to top-left quarter** | SPI2HDMI is stuck in `2×` zoom (`0x88 0x02`) from an earlier test | Unplug and replug the SPI2HDMI 5V wire to reset FPGA registers, then restart `spi2hdmi` |
@@ -482,4 +501,5 @@ dd if=/dev/zero bs=614400 count=1 > /dev/fb0
 | **`GPIO_GET_LINEHANDLE_IOCTL` fails (`Device or resource busy`)** | `GPIO 10` is claimed by another DT node (`dc-gpios` or `interrupts`) | Remove any `dc-gpios` / `GPIO 10` reference from your `.dtso` so `/dev/gpiochip0` owns line `10` |
 | **`package/install` fails with vermagic mismatch** | Stale `.ipk` files in `bin/` from an earlier kernel config | Run `rm -rf bin/ && make target/linux/install V=s && make package/index V=s && make -j$(nproc)` |
 | **Red and Blue colors appear swapped** | Endianness mismatch between RGB565 host memory and SPI2HDMI | Keep `__builtin_bswap16()` enabled in `spi2hdmi_bridge.c` |
+
 
