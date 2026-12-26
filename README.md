@@ -294,7 +294,7 @@ cat << 'EOF' > package/utils/spi2hdmi-bridge/src/spi2hdmi_bridge.c
 
 #define W 640
 #define H 480
-#define BAND_LINES 16 /* 16 * 1280 = 20,480 bytes (< 32KB MT7981 DMA limit) */
+#define BAND_LINES 16 /* 16 * 1280 = 20,480 bytes (< 32KB MT7981 DMA & spidev bufsiz) */
 #define DC_GPIO_LINE 10
 #define SPI_SPEED 30000000
 
@@ -329,8 +329,8 @@ static void send_cmd(uint8_t cmd, const uint8_t *data, size_t len)
 
 int main(int argc, char **argv)
 {
-	const char *spi_dev = (argc > 1) ? argv : "/dev/spidev2.0";
-	const char *fb_dev  = (argc > 2) ? argv : "/dev/fb0";
+	const char *spi_dev = (argc > 1) ? argv[1] : "/dev/spidev2.0";
+	const char *fb_dev  = (argc > 2) ? argv[2] : "/dev/fb0";
 
 	int chip_fd = open("/dev/gpiochip0", O_RDWR);
 	if (chip_fd < 0) {
@@ -340,7 +340,7 @@ int main(int argc, char **argv)
 
 	struct gpiohandle_request req;
 	memset(&req, 0, sizeof(req));
-	req.lineoffsets = DC_GPIO_LINE;
+	req.lineoffsets[0] = DC_GPIO_LINE;
 	req.flags = GPIOHANDLE_REQUEST_OUTPUT;
 	req.lines = 1;
 	strcpy(req.consumer_label, "spi2hdmi-dc");
@@ -400,8 +400,8 @@ int main(int argc, char **argv)
 			for (size_t i = 0; i < (chunk / 2); i++)
 				dst[i] = __builtin_bswap16(src[i]);
 
-			uint8_t caset = { 0, 0, (W - 1) >> 8, (W - 1) & 0xFF };
-			uint8_t raset = { y >> 8, y & 0xFF, (y + BAND_LINES - 1) >> 8, (y + BAND_LINES - 1) & 0xFF };
+			uint8_t caset[4] = { 0, 0, (W - 1) >> 8, (W - 1) & 0xFF };
+			uint8_t raset[4] = { y >> 8, y & 0xFF, (y + BAND_LINES - 1) >> 8, (y + BAND_LINES - 1) & 0xFF };
 			uint8_t ramwr = 0x2C;
 
 			send_cmd(0x2A, caset, 4);
@@ -416,6 +416,7 @@ int main(int argc, char **argv)
 	return 0;
 }
 EOF
+
 
 cat << 'EOF' > package/utils/spi2hdmi-bridge/files/spi2hdmi.init
 #!/bin/sh /etc/rc.common
@@ -998,6 +999,7 @@ int main(int argc, char **argv)
 	return 0;
 }
 EOF
+
 
 cat << 'EOF' > package/utils/spi2hdmi-bridge/files/spi2hdmi.init
 #!/bin/sh /etc/rc.common
