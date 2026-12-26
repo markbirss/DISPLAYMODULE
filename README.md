@@ -826,4 +826,4 @@ dd if=/dev/zero bs=614400 count=1 > /dev/fb0
 If this open hardware project brings utility to you, consider supporting my design pipeline!
 
 [![Buy Me A Coffee](https://img.shields.io/badge/buy_me_a_coffee-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/mark.birss)
-| **Red and Blue colors appear swapped** | Endianness mismatch between RGB565 host memory and SPI2HDMI | Keep `__builtin_bswap16()` enabled in `spi2hdmi_bridge.c` |
+
