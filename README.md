@@ -103,14 +103,14 @@ endef
 
 define Build/Prepare
     mkdir -p \$(PKG_BUILD_DIR)
-    \$(CP) ./src/* \$(PKG_BUILD_DIR)/
+    (CP) ./src/* (PKG_BUILD_DIR)/
 endef
 
 define Build/Compile
-    \$(KERNEL_MAKE) M="\$(PKG_BUILD_DIR)" modules
+    \((KERNEL_MAKE) M="\)(PKG_BUILD_DIR)" modules
 endef
 
-\$(eval \$(call KernelPackage,vfb-simple))
+(eval (call KernelPackage,vfb-simple))
 EOF
 sed -i 's/^    /\t/' package/kernel/vfb-simple/Makefile
 
@@ -271,21 +271,21 @@ endef
 
 define Build/Prepare
     mkdir -p \$(PKG_BUILD_DIR)
-    \$(CP) ./src/* \$(PKG_BUILD_DIR)/
+    (CP) ./src/* (PKG_BUILD_DIR)/
 endef
 
 define Build/Compile
-    \$(TARGET_CC) \$(TARGET_CFLAGS) -O2 \$(PKG_BUILD_DIR)/spi2hdmi_bridge.c -o \$(PKG_BUILD_DIR)/spi2hdmi-bridge
+    \((TARGET_CC)\)(TARGET_CFLAGS) -O2 \((PKG_BUILD_DIR)/spi2hdmi_bridge.c -o\)(PKG_BUILD_DIR)/spi2hdmi-bridge
 endef
 
 define Package/spi2hdmi-bridge/install
     \$(INSTALL_DIR) \$(1)/usr/sbin
-    \$(INSTALL_BIN) \$(PKG_BUILD_DIR)/spi2hdmi-bridge \$(1)/usr/sbin/
+    \((INSTALL_BIN)\)(PKG_BUILD_DIR)/spi2hdmi-bridge \$(1)/usr/sbin/
     \$(INSTALL_DIR) \$(1)/etc/init.d
     \$(INSTALL_BIN) ./files/spi2hdmi.init \$(1)/etc/init.d/spi2hdmi
 endef
 
-\$(eval \$(call BuildPackage,spi2hdmi-bridge))
+(eval (call BuildPackage,spi2hdmi-bridge))
 EOF
 sed -i 's/^    /\t/' package/utils/spi2hdmi-bridge/Makefile
 
@@ -484,8 +484,8 @@ make -j\$(nproc) V=s
 1. Flash the compiled `sysupgrade` image from `bin/targets/mediatek/filogic/` (or copy updated binaries via `scp`):
 
 ```bash
-scp build_dir/target-aarch64-openwrt-linux-musl_musl/spi2hdmi-bridge/spi2hdmi-bridge root@192.168.1.1:/usr/sbin/spi2hdmi-bridge
-scp build_dir/target-aarch64-openwrt-linux-musl_musl/linux-mediatek_filogic/vfb-simple/vfb_simple.ko root@192.168.1.1:/lib/modules/\$(uname -r)/
+scp build_dir/target-aarch64_cortex-a53_musl/spi2hdmi-bridge/spi2hdmi-bridge root@192.168.1.1:/usr/sbin/spi2hdmi-bridge
+scp build_dir/target-aarch64_cortex-a53_musl/linux-mediatek_filogic/vfb-simple/vfb_simple.ko root@192.168.1.1:/lib/modules/\$(uname -r)/
 ```
 
 2. Once booted, enable the `mt7981b-openwrt-one-mikrobus-spidev` device tree overlay in U-Boot via `fw_setenv` and reboot:
@@ -523,4 +523,3 @@ dd if=/dev/zero bs=614400 count=1 > /dev/fb0
 | **`GPIO_GET_LINEHANDLE_IOCTL` fails (`Device or resource busy`)** | `GPIO 10` is claimed by another DT node (`dc-gpios` or `interrupts`) | Remove any `dc-gpios` / `GPIO 10` reference from your `.dtso` so `/dev/gpiochip0` owns line `10` |
 | **`package/install` fails with vermagic mismatch** | Stale `.ipk` files in `bin/` from an earlier kernel config | Run `rm -rf bin/ && make target/linux/install V=s && make package/index V=s && make -j$(nproc)` |
 | **Red and Blue colors appear swapped** | Endianness mismatch between RGB565 host memory and SPI2HDMI | Keep `__builtin_bswap16()` enabled in `spi2hdmi_bridge.c` |
-
