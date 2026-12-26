@@ -1048,8 +1048,8 @@ make defconfig
 3. Download sources and build the image:
 
 ```bash
-make download -j\$(nproc)
-make -j\$(nproc) V=s
+make download -j$(nproc)
+make -j$(nproc) V=s
 ```
 
 ## Step 6: Deploy, Enable Device Tree Overlay & Test on OpenWrt One
