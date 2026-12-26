@@ -433,6 +433,74 @@ EOF
 chmod +x package/utils/spi2hdmi-bridge/files/spi2hdmi.init
 ```
 
+```
+cat << 'EOF' > package/kernel/vfb-simple/Makefile
+include $(TOPDIR)/rules.mk
+include $(INCLUDE_DIR)/kernel.mk
+
+PKG_NAME:=vfb-simple
+PKG_RELEASE:=1
+
+include $(INCLUDE_DIR)/package.mk
+
+define KernelPackage/vfb-simple
+  SUBMENU:=Video Support
+  TITLE:=Simple 640x480 RGB565 Virtual Framebuffer
+  DEPENDS:=+kmod-fb
+  FILES:=$(PKG_BUILD_DIR)/vfb_simple.ko
+  AUTOLOAD:=$(call AutoLoad,80,vfb_simple)
+endef
+
+define Build/Prepare
+	mkdir -p $(PKG_BUILD_DIR)
+	$(CP) ./src/* $(PKG_BUILD_DIR)/
+endef
+
+define Build/Compile
+	$(KERNEL_MAKE) M="$(PKG_BUILD_DIR)" modules
+endef
+
+$(eval $(call KernelPackage,vfb-simple))
+EOF
+sed -i 's/^    /\t/' package/kernel/vfb-simple/Makefile
+
+cat << 'EOF' > package/utils/spi2hdmi-bridge/Makefile
+include $(TOPDIR)/rules.mk
+
+PKG_NAME:=spi2hdmi-bridge
+PKG_RELEASE:=1
+
+include $(INCLUDE_DIR)/package.mk
+
+define Package/spi2hdmi-bridge
+  SECTION:=utils
+  CATEGORY:=Utilities
+  TITLE:=Windowed SPI2HDMI Framebuffer Bridge
+  DEPENDS:=+kmod-spi-dev +kmod-vfb-simple
+endef
+
+define Build/Prepare
+	mkdir -p $(PKG_BUILD_DIR)
+	$(CP) ./src/* $(PKG_BUILD_DIR)/
+endef
+
+define Build/Compile
+	$(TARGET_CC) $(TARGET_CFLAGS) -O2 $(PKG_BUILD_DIR)/spi2hdmi_bridge.c -o $(PKG_BUILD_DIR)/spi2hdmi-bridge
+endef
+
+define Package/spi2hdmi-bridge/install
+	$(INSTALL_DIR) $(1)/usr/sbin
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/spi2hdmi-bridge $(1)/usr/sbin/
+	$(INSTALL_DIR) $(1)/etc/init.d
+	$(INSTALL_BIN) ./files/spi2hdmi.init $(1)/etc/init.d/spi2hdmi
+endef
+
+$(eval $(call BuildPackage,spi2hdmi-bridge))
+EOF
+sed -i 's/^    /\t/' package/utils/spi2hdmi-bridge/Makefile
+
+```
+
 ## Step 5: Enable Display Support, Configure Target & Build Image
 
 1. Run `make menuconfig` and set the target profile:
