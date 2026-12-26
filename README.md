@@ -1,6 +1,19 @@
 # DISPLAYMODULE — OpenWrt One SPI2HDMI Display Bridge (`640×480` RGB565)
 DIY HDMI output for OpenWRT One on mikroBUS socket using spi2hdmi module
 
+<img width="1600" height="1311" alt="image" src="https://github.com/user-attachments/assets/6a3d259f-85cd-4567-91c4-05df20e2d566" />
+
+<img width="840" height="917" alt="image" src="https://github.com/user-attachments/assets/7d293350-5817-4af0-86a2-57d851ed451c" />
+
+<img width="1080" height="500" alt="image" src="https://github.com/user-attachments/assets/39599360-af29-4cc5-b8c6-40fc9b6f8ff3" />
+
+<img width="1457" height="1967" alt="image" src="https://github.com/user-attachments/assets/9554ab48-e893-4239-ab35-5bab53e5d6df" />
+
+<img width="1301" height="757" alt="image" src="https://github.com/user-attachments/assets/364ae7fd-05ed-4f2a-a400-4b8534c0f01f" />
+
+<img width="1334" height="778" alt="image" src="https://github.com/user-attachments/assets/b1d3e4fa-d349-4aa8-b08a-8319e101f930" />
+
+
 Run a **Sipeed SPI2HDMI** (Gowin FPGA MIPI-DBI to HDMI bridge) on the **OpenWrt One** (`MediaTek MT7981B` / Filogic 820) via its mikroBUS header at **640×480 @ 16-bit RGB565**.
 
 ## Architecture Overview
