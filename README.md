@@ -532,8 +532,8 @@ grep -E "CONFIG_(DISPLAY_SUPPORT|PACKAGE_kmod-vfb-simple|PACKAGE_spi2hdmi-bridge
 4. Download sources and build the image:
 
 ```bash
-make download -j\$(nproc)
-make -j\$(nproc) V=s
+make download -j$(nproc)
+make -j$(nproc) V=s
 ```
 
 ## Step 6: Deploy & Test on the OpenWrt One
