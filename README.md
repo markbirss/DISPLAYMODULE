@@ -1,5 +1,6 @@
 # DISPLAYMODULE
 DIY HDMI output for OpenWRT One on mikroBUS socket using spi2hdmi module
+
 # DISPLAYMODULE — OpenWrt One SPI2HDMI Display Bridge (`640×480` RGB565)
 
 Run a **Sipeed SPI2HDMI** (Gowin FPGA MIPI-DBI to HDMI bridge) on the **OpenWrt One** (`MediaTek MT7981B` / Filogic 820) via its mikroBUS header at **640×480 @ 16-bit RGB565**.
@@ -95,14 +96,14 @@ endef
 
 define Build/Prepare
     mkdir -p \$(PKG_BUILD_DIR)
-    (CP) ./src/* (PKG_BUILD_DIR)/
+    $(CP) ./src/* (PKG_BUILD_DIR)/
 endef
 
 define Build/Compile
-    \((KERNEL_MAKE) M="\)(PKG_BUILD_DIR)" modules
+    \$(KERNEL_MAKE) M="\)(PKG_BUILD_DIR)" modules
 endef
 
-(eval (call KernelPackage,vfb-simple))
+$(eval $(call KernelPackage,vfb-simple))
 EOF
 sed -i 's/^    /\t/' package/kernel/vfb-simple/Makefile
 
@@ -261,21 +262,21 @@ endef
 
 define Build/Prepare
     mkdir -p \$(PKG_BUILD_DIR)
-    (CP) ./src/* (PKG_BUILD_DIR)/
+    $(CP) ./src/* (PKG_BUILD_DIR)/
 endef
 
 define Build/Compile
-    \((TARGET_CC)\)(TARGET_CFLAGS) -O2 \((PKG_BUILD_DIR)/spi2hdmi_bridge.c -o\)(PKG_BUILD_DIR)/spi2hdmi-bridge
+    \$(TARGET_CC)\)$(TARGET_CFLAGS) -O2 \$(PKG_BUILD_DIR)/spi2hdmi_bridge.c -o\)(PKG_BUILD_DIR)/spi2hdmi-bridge
 endef
 
 define Package/spi2hdmi-bridge/install
     \$(INSTALL_DIR) \$(1)/usr/sbin
-    \((INSTALL_BIN)\)(PKG_BUILD_DIR)/spi2hdmi-bridge \$(1)/usr/sbin/
+    \$(INSTALL_BIN)\)(PKG_BUILD_DIR)/spi2hdmi-bridge \$(1)/usr/sbin/
     \$(INSTALL_DIR) \$(1)/etc/init.d
     \$(INSTALL_BIN) ./files/spi2hdmi.init \$(1)/etc/init.d/spi2hdmi
 endef
 
-(eval (call BuildPackage,spi2hdmi-bridge))
+$(eval $(call BuildPackage,spi2hdmi-bridge))
 EOF
 sed -i 's/^    /\t/' package/utils/spi2hdmi-bridge/Makefile
 
