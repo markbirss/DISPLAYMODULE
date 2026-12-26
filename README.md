@@ -1,6 +1,5 @@
 # DISPLAYMODULE
 DIY HDMI output for OpenWRT One on mikroBUS socket using spi2hdmi module
-
 # DISPLAYMODULE — OpenWrt One SPI2HDMI Display Bridge (`640×480` RGB565)
 
 Run a **Sipeed SPI2HDMI** (Gowin FPGA MIPI-DBI to HDMI bridge) on the **OpenWrt One** (`MediaTek MT7981B` / Filogic 820) via its mikroBUS header at **640×480 @ 16-bit RGB565**.
@@ -72,12 +71,13 @@ EOF
 
 ## Step 3: Create the `vfb-simple` Virtual Framebuffer Kernel Package
 
-*(Uses `printf` with `\t` so GNU Make tab separators are preserved when copying from a browser).*
+*(Uses `sed -i 's/^    /\t/'` so GNU Make recipe tabs and `$(...)` variables stay intact when copying from a browser).*
 
 ```bash
 mkdir -p package/kernel/vfb-simple/src
 
-printf 'include \$(TOPDIR)/rules.mk
+cat << 'EOF' > package/kernel/vfb-simple/Makefile
+include \$(TOPDIR)/rules.mk
 include \$(INCLUDE_DIR)/kernel.mk
 
 PKG_NAME:=vfb-simple
@@ -94,16 +94,17 @@ define KernelPackage/vfb-simple
 endef
 
 define Build/Prepare
-\tmkdir -p \$(PKG_BUILD_DIR)
-\t(CP) ./src/* (PKG_BUILD_DIR)/
+    mkdir -p \$(PKG_BUILD_DIR)
+    (CP) ./src/* (PKG_BUILD_DIR)/
 endef
 
 define Build/Compile
-\t\((KERNEL_MAKE) M="\)(PKG_BUILD_DIR)" modules
+    \((KERNEL_MAKE) M="\)(PKG_BUILD_DIR)" modules
 endef
 
 (eval (call KernelPackage,vfb-simple))
-' > package/kernel/vfb-simple/Makefile
+EOF
+sed -i 's/^    /\t/' package/kernel/vfb-simple/Makefile
 
 echo "obj-m += vfb_simple.o" > package/kernel/vfb-simple/src/Makefile
 
@@ -243,7 +244,8 @@ EOF
 ```bash
 mkdir -p package/utils/spi2hdmi-bridge/src package/utils/spi2hdmi-bridge/files
 
-printf 'include \$(TOPDIR)/rules.mk
+cat << 'EOF' > package/utils/spi2hdmi-bridge/Makefile
+include \$(TOPDIR)/rules.mk
 
 PKG_NAME:=spi2hdmi-bridge
 PKG_RELEASE:=1
@@ -258,23 +260,24 @@ define Package/spi2hdmi-bridge
 endef
 
 define Build/Prepare
-\tmkdir -p \$(PKG_BUILD_DIR)
-\t(CP) ./src/* (PKG_BUILD_DIR)/
+    mkdir -p \$(PKG_BUILD_DIR)
+    (CP) ./src/* (PKG_BUILD_DIR)/
 endef
 
 define Build/Compile
-\t\((TARGET_CC)\)(TARGET_CFLAGS) -O2 \((PKG_BUILD_DIR)/spi2hdmi_bridge.c -o\)(PKG_BUILD_DIR)/spi2hdmi-bridge
+    \((TARGET_CC)\)(TARGET_CFLAGS) -O2 \((PKG_BUILD_DIR)/spi2hdmi_bridge.c -o\)(PKG_BUILD_DIR)/spi2hdmi-bridge
 endef
 
 define Package/spi2hdmi-bridge/install
-\t\$(INSTALL_DIR) \$(1)/usr/sbin
-\t\((INSTALL_BIN)\)(PKG_BUILD_DIR)/spi2hdmi-bridge \$(1)/usr/sbin/
-\t\$(INSTALL_DIR) \$(1)/etc/init.d
-\t\$(INSTALL_BIN) ./files/spi2hdmi.init \$(1)/etc/init.d/spi2hdmi
+    \$(INSTALL_DIR) \$(1)/usr/sbin
+    \((INSTALL_BIN)\)(PKG_BUILD_DIR)/spi2hdmi-bridge \$(1)/usr/sbin/
+    \$(INSTALL_DIR) \$(1)/etc/init.d
+    \$(INSTALL_BIN) ./files/spi2hdmi.init \$(1)/etc/init.d/spi2hdmi
 endef
 
 (eval (call BuildPackage,spi2hdmi-bridge))
-' > package/utils/spi2hdmi-bridge/Makefile
+EOF
+sed -i 's/^    /\t/' package/utils/spi2hdmi-bridge/Makefile
 
 cat << 'EOF' > package/utils/spi2hdmi-bridge/src/spi2hdmi_bridge.c
 #include <fcntl.h>
@@ -491,8 +494,8 @@ dd if=/dev/zero bs=614400 count=1 > /dev/fb0
 
 | Symptom | Likely Cause | Fix |
 | :--- | :--- | :--- |
-| **`Makefile: missing separator` during `make menuconfig`** | Browser copy-paste converted Makefile recipe tabs to spaces | Generate both Makefiles using the tab-safe `printf '...\t...'` commands in Steps 3 & 4 |
-| **`kmod-vfb-simple` missing from `make menuconfig`** | `CONFIG_DISPLAY_SUPPORT` is disabled or `tmp/.packageinfo` is stale | Add `CONFIG_DISPLAY_SUPPORT=y` to `.config`, run `rm -rf tmp/.packageinfo tmp/info && make defconfig` |
+| **`Makefile: missing separator` during `make menuconfig`** | Browser copy-paste converted Makefile recipe tabs to spaces | Run `sed -i 's/^    /\t/'` on both `Makefile`s as shown in Steps 3 & 4 |
+| **`kmod-vfb-simple` missing from `make menuconfig`** | `CONFIG_DISPLAY_SUPPORT` is disabled or `tmp/.packageinfo` is stale | Add `CONFIG_DISPLAY_SUPPORT=y` to `.config`, run `rm -rf tmp/.packageinfo tmp/info logs/ && make defconfig` |
 | **Monitor stays on default color bars** | `IO3` is floating instead of tied to `GND`, or `spi2hdmi-bridge` isn't running | Verify `IO3` → `GND` continuity and run `/etc/init.d/spi2hdmi restart` |
 | **Only bottom 1–2 lines update when writing `/dev/fb0`** | Single SPI transfer exceeded MT7981 32 KB DMA limit | Ensure `BAND_LINES` in `spi2hdmi_bridge.c` is `<= 16` (`20,480` bytes per transfer) |
 | **Image appears confined to top-left quarter** | SPI2HDMI is stuck in `2×` zoom (`0x88 0x02`) from an earlier test | Unplug and replug the SPI2HDMI 5V wire to reset FPGA registers, then restart `spi2hdmi` |
