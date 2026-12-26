@@ -599,7 +599,7 @@ Run a **Sipeed SPI2HDMI** (Gowin FPGA MIPI-DBI to HDMI bridge) on the **OpenWrt 
 ## Step 1: Clone OpenWrt & Install Feeds
 
 ```bash
-git clone https://github.com
+git clone https://github.com/openwrt/openwrt.git
 cd openwrt
 git checkout v25.12.7
 
