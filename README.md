@@ -823,6 +823,21 @@ apk update; apk add htop; TERM=linux htop < /dev/tty1 > /dev/tty1 2>&1 &
 
 ---
 
+## Requires
+
+https://www.aliexpress.com/item/1005010430090364.html
+
+SPI2HDMI Module
+
+The current batch is sold out. Stock is expected to be restored around January 10 2027.
+
+https://shop.sipeed.com/store/SPI2HDMI
+
+Further Reading
+https://wiki.sipeed.com/hardware/en/modules/spi2hdmi/spi2hdmi.html
+
+---
+
 ## ⚠️ Disclaimer
 > **Warning:** Use of this repository is at your own risk. The project developer accept no liability for hardware damage, malfunctions, or safety hazards resulting from replication.
 
