@@ -1,7 +1,7 @@
+<img width="1344" height="756" alt="image" src="https://github.com/user-attachments/assets/98e07ca0-d636-42b4-9f16-ace2897fed10" />
+
 # DISPLAYMODULE — OpenWrt One SPI2HDMI Display Bridge (`640×480` RGB565)
 DIY HDMI output for OpenWRT One on mikroBUS socket using spi2hdmi module
-
-<img width="1344" height="756" alt="image" src="https://github.com/user-attachments/assets/98e07ca0-d636-42b4-9f16-ace2897fed10" />
 
 <img width="1600" height="1311" alt="image" src="https://github.com/user-attachments/assets/6a3d259f-85cd-4567-91c4-05df20e2d566" />
 
